@@ -1,0 +1,63 @@
+{
+  "U1": {
+    "center": [
+      256,
+      286
+    ],
+    "nets": [
+      "GND",
+      "TIME",
+      "OUTPUT",
+      "POWER",
+      "CTRL",
+      "TIME",
+      "DIS",
+      "POWER"
+    ],
+    "value": "NE555P"
+  },
+  "R1": {
+    "center": [
+      761,
+      124
+    ],
+    "value": "10K",
+    "nets": [
+      "POWER",
+      "DIS"
+    ]
+  },
+  "R2": {
+    "center": [
+      760,
+      240
+    ],
+    "value": "10K",
+    "nets": [
+      "DIS",
+      "TIME"
+    ]
+  },
+  "C1": {
+    "center": [
+      760,
+      358
+    ],
+    "value": "100nF",
+    "nets": [
+      "TIME",
+      "GND"
+    ]
+  },
+  "C2": {
+    "center": [
+      760,
+      474
+    ],
+    "value": "100nF",
+    "nets": [
+      "CTRL",
+      "GND"
+    ]
+  }
+}

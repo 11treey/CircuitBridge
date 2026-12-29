@@ -40,3 +40,12 @@ Windows 嘉立创专业版 4.1.140，lceda-pro 在 PATH 中，默认离线工程
 
 第三条输出 graph.json 和 review.png，绿圈表示合并，红圈表示跨线。第四条另建嘉立创工程并核对每个引脚。样图含三个矩形电阻和三个双板电容，六个网络。去掉上方交叉圆点应多一个网络。
 仅测试白底黑线、无标注、正交、与样图相近的像素尺度。轮廓与形态学分析可能漏掉陌生符号。位号自动分配，参数沿用第一版默认值。工程将元件水平放置，采用同名短线连接。不能用回读一致性代替人工审核图片。仅在样图大小和间距下验证布局。
+
+## NE555P 标注图实验
+    python -m pip install rapidocr-onnxruntime==1.2.3
+    python labels.py timer.png
+    python -m unittest
+    python labels.py timer.png --build
+
+timer_demo.py 用 Arial Bold 生成合成图。OCR 输出框和分数保存在 timer.ocr.json，低分需人工对照。限定左右双排编号、水平短引线、同排英文网络名、阻容上方标注的相近布局。仅匹配 NE555P 和四个 10K / 100nF 阻容。预期 5 个元件、16 脚、6 个网络。测试使用保存的 OCR 结果和人工参考。芯片以 Manufacturer Part 为准，库 Value 的 100kHz 不是仿真频率。没有模拟呼吸灯效果。
+可选 python vision_review.py timer.png 将 PNG 发送至自行配置的 HTTPS 聊天补全地址 VISION_URL，另需 VISION_MODEL、VISION_KEY。保存响应并与图数据逐项比较。只用模拟响应检查过比较逻辑，未验证任何厂商。
