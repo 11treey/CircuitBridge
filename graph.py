@@ -10,7 +10,7 @@ def lines(a,vertical):
         if vertical: x,y,w,h=y,x,h,w
         if h<=10: yield x,x+w-1,y+h//2,h
 
-def recognize(im):
+def recognize(im, routes=False):
     a=(np.asarray(im.convert('L'))<140).astype('uint8')
     items=[]
     # Closed rectangular voids with leads on opposite sides.
@@ -67,6 +67,28 @@ def recognize(im):
             pins.append(names.setdefault(key,'N'+str(len(names)+1)))
         out[ref]=dict(nets=pins,center=[m,(l+r)//2] if v else [(l+r)//2,m],vertical=v)
     if any(root(k) not in names for k in parent):raise ValueError('存在未识别线段')
+    if routes:
+        for item in out.values():
+            item['center']=[round(a/5)*5 for a in item['center']]
+            item['rotation']=270 if item['vertical'] else 0
+            item['device']='Res_0603'
+        for ref,item in out.items():
+            if ref.startswith('C'):item['device']='CC0805KKX7R0BB104'
+        for k in parent:
+            v,i=k
+            l,r,m,_=seg[v][i]
+            net=names[root(k)]
+            line=[round(a/5)*5 for a in ([m,l,m,r] if v else [l,m,r,m])]
+            for obj in out.values():
+                if obj['vertical']!=bool(v):continue
+                center=obj['center']
+                if abs(center[1-v]-m)>3:continue
+                for end,side in [(0,1),(2,0)]:
+                    if isinstance(line[end],str):continue
+                    gap=(line[end+v]-center[v])*(1 if side else -1)
+                    if 0<gap<75 and obj['nets'][side]==net:
+                        line[end:end+2]=[next(n for n,o in out.items() if o is obj),side+1]
+            next(o for o in out.values() if net in o['nets']).setdefault('wires',[]).append([net,line])
     return out,marks
 
 if __name__=='__main__':
@@ -84,4 +106,6 @@ if __name__=='__main__':
     if '--build' in sys.argv:
         from reconstruct import build
         build(parts)
+
+
 

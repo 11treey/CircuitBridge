@@ -108,6 +108,7 @@ def build(parts):
         result=invoke(s,'return [(await eda.sch_PrimitiveComponent.getAll()).map(c=>c.designator),(await eda.sch_PrimitiveWire.getAll()).length,await eda.sch_Netlist.getNetlist()]')
         path.with_suffix('.review.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
         verify(parts,result)
+        return path
     finally:cli('session','close','--session',s)
 if __name__=='__main__':
     parts=parse(Image.open(sys.argv[1]))
