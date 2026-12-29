@@ -1,0 +1,68 @@
+{
+  "R1": {
+    "nets": [
+      "N1",
+      "N2"
+    ],
+    "center": [
+      620,
+      440
+    ],
+    "vertical": false
+  },
+  "R2": {
+    "nets": [
+      "N3",
+      "N4"
+    ],
+    "center": [
+      420,
+      160
+    ],
+    "vertical": false
+  },
+  "R3": {
+    "nets": [
+      "N5",
+      "N3"
+    ],
+    "center": [
+      160,
+      160
+    ],
+    "vertical": false
+  },
+  "C1": {
+    "nets": [
+      "N3",
+      "N1"
+    ],
+    "center": [
+      300,
+      311
+    ],
+    "vertical": true
+  },
+  "C2": {
+    "nets": [
+      "N4",
+      "N6"
+    ],
+    "center": [
+      520,
+      311
+    ],
+    "vertical": true
+  },
+  "C3": {
+    "nets": [
+      "N4",
+      "N2"
+    ],
+    "center": [
+      740,
+      311
+    ],
+    "vertical": true
+  }
+}

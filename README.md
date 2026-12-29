@@ -31,3 +31,12 @@ Windows 嘉立创专业版 4.1.140，lceda-pro 在 PATH 中，默认离线工程
 限定黑线白底、无文字、单行水平串联、矩形电阻和双平行板电容、两端留出引线，1 至 7 个器件。以 sample.png 为比例参考。算法使用列投影，复杂图可能误判。使用离线库 Res_0603 和 CC0805KKX7R0BB104，阻容值固定为 10K 和 100nF，非 OCR 结果。仅供重建测试。
 
 程序创建独立 CB_ 随机名称目录，原生放置、保存、重开，输出 review.json，校验每脚网络和导线计数。样例预期 R1.2 接 C1.1，C1.2 接 R2.1。PASS 只表示识别序列与回读连接一致。迁移时复制整个工程文件夹。
+
+## 二维阻容识别
+    python -m pip install opencv-python numpy pillow
+    python -m unittest test_graph
+    python graph.py network.png
+    python graph.py network.png --build
+
+第三条输出 graph.json 和 review.png，绿圈表示合并，红圈表示跨线。第四条另建嘉立创工程并核对每个引脚。样图含三个矩形电阻和三个双板电容，六个网络。去掉上方交叉圆点应多一个网络。
+仅测试白底黑线、无标注、正交、与样图相近的像素尺度。轮廓与形态学分析可能漏掉陌生符号。位号自动分配，参数沿用第一版默认值。工程将元件水平放置，采用同名短线连接。不能用回读一致性代替人工审核图片。仅在样图大小和间距下验证布局。

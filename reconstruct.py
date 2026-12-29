@@ -62,6 +62,11 @@ def open_session(*args):
 def verify(parts,result):
     comps=json.loads(result[2])['components']
     actual={c['props']['Designator']:{p['number']:p['net'] for p in c['pinInfoMap'].values()} for c in comps.values()}
+    if isinstance(parts,dict):
+        expected={ref:dict(zip(('1','2'),item['nets'])) for ref,item in parts.items()}
+        if actual!=expected or len(comps)!=len(parts): raise ValueError((expected,actual))
+        print('PASS',actual)
+        return
     nets=['IN']+['CB'+str(i) for i in range(1,len(parts))]+['OUT']
     expected={k+str(parts[:i+1].count(k)):{'1':nets[i],'2':nets[i+1]} for i,k in enumerate(parts)}
     if actual!=expected or len(comps)!=len(parts) or result[1]!=len(nets):
@@ -85,7 +90,9 @@ def build(parts):
         for _ in range(10):
             if invoke(s,page): break
         else: raise RuntimeError("page")
-        print(invoke(s,'const parts="'+parts+'";'+Path(__file__).with_name('place.js').read_text(encoding='utf8')))
+        script='network.js' if isinstance(parts,dict) else 'place.js'
+        code='const parts='+json.dumps(parts)+';'+Path(__file__).with_name(script).read_text(encoding='utf8')
+        if not invoke(s,code): raise RuntimeError('save')
     finally:cli('session','close','--session',s)
     s=open_session('--path',str(path))
     try:
