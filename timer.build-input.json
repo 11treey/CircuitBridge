@@ -1,0 +1,96 @@
+{
+  "sample": "timer",
+  "date": "2026-12-29",
+  "model": "deepseek-flash",
+  "usage": {
+    "prompt_tokens": 1061,
+    "completion_tokens": 189,
+    "total_tokens": 1250,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "safety_tokens": 0
+    },
+    "prompt_cache_hit_tokens": 0,
+    "prompt_cache_miss_tokens": 1061
+  },
+  "seconds": 1.42,
+  "parts": {
+    "U1": {
+      "device": "NE555P",
+      "center": [
+        264,
+        446
+      ],
+      "rotation": 0,
+      "nets": [
+        "GND",
+        "TIME",
+        "OUTPUT",
+        "POWER",
+        "CTRL",
+        "TIME",
+        "DIS",
+        "POWER"
+      ]
+    },
+    "R1": {
+      "device": "Res_0603",
+      "center": [
+        1171,
+        190
+      ],
+      "rotation": 0,
+      "nets": [
+        "POWER",
+        "DIS"
+      ]
+    },
+    "R2": {
+      "device": "Res_0603",
+      "center": [
+        1171,
+        371
+      ],
+      "rotation": 0,
+      "nets": [
+        "DIS",
+        "TIME"
+      ]
+    },
+    "C1": {
+      "device": "CC0805KKX7R0BB104",
+      "center": [
+        1171,
+        556
+      ],
+      "rotation": 0,
+      "nets": [
+        "TIME",
+        "GND"
+      ]
+    },
+    "C2": {
+      "device": "CC0805KKX7R0BB104",
+      "center": [
+        1171,
+        739
+      ],
+      "rotation": 0,
+      "nets": [
+        "CTRL",
+        "GND"
+      ]
+    }
+  },
+  "correct": [
+    "U1",
+    "R1",
+    "R2",
+    "C1",
+    "C2"
+  ],
+  "passed": true
+}

@@ -1,3 +1,10 @@
+## DeepSeek 图片识别实测
+默认模型 deepseek-flash。Windows 安装 pywin32 后双击 UpdateDeepSeek.cmd 保存或更换个人凭据。也可以设置 DEEPSEEK_API_KEY，环境变量优先。只有默认官方地址使用该凭据。Studio 选择「模型识别」会在确认后上传图片。命令行测试会直接发送两张样图并产生 API 费用。
+
+    python check_deepseek.py timer pinlist
+
+2026-12-30 两例的器件库名称及按脚号排序的网络与本地参考一致，详见 *.deepseek.json。首次引脚表要求复核，补充显式脚号规则后通过。首次 timer 输出保存在 timer.build-input.json，已用于实际工程回读。比对不包含坐标、旋转或电路性能。模型输出可能随版本变化。
+
 ## Studio / 本地界面
 在 Windows 安装带 tkinter 的 Python、嘉立创专业版和下列依赖，双击 Studio.cmd。工程默认写入 Documents/LCEDA-Pro/projects 下的新 CB_ 目录。
 
@@ -8,7 +15,7 @@
 
 选中列表项，在右侧 JSON 修改 nets（脚号从 1 开始）、center 或 rotation，切换器件前点「应用纠错」。RC 模式以 5 单位网格近似恢复路径，修改后确认切换为网络短线。其他模式使用短线。点「生成工程」后检查状态栏。回读只验证生成结果对输入数据的一致性。
 
-可选「模型识别」会在确认后发送图片。配置环境变量 VISION_URL 为兼容聊天补全的完整 HTTPS 地址或本机 HTTP 地址，VISION_MODEL 为支持图片的模型名，VISION_KEY 为可选密钥。仅完成模拟接口测试。未知型号、缺失引脚及模型返回的不确定项会阻止导入。
+可选「模型识别」会在确认后发送图片。配置环境变量 VISION_URL 为兼容聊天补全的完整 HTTPS 地址或本机 HTTP 地址，VISION_MODEL 为支持图片的模型名，VISION_KEY 为可选密钥。自定义端点只做过模拟测试。未知型号、缺失引脚及模型返回的不确定项会阻止导入。
 
 # CircuitBridge AI · 引脚级网表核对原型
 #嘉立创EDA AI生态热身赛
@@ -61,4 +68,5 @@ Windows 嘉立创专业版 4.1.140，lceda-pro 在 PATH 中，默认离线工程
 
 timer_demo.py 用 Arial Bold 生成合成图。OCR 输出框和分数保存在 timer.ocr.json，低分需人工对照。限定左右双排编号、水平短引线、同排英文网络名、阻容上方标注的相近布局。仅匹配 NE555P 和四个 10K / 100nF 阻容。预期 5 个元件、16 脚、6 个网络。测试使用保存的 OCR 结果和人工参考。芯片以 Manufacturer Part 为准，库 Value 的 100kHz 不是仿真频率。没有模拟呼吸灯效果。
 可选 python vision_review.py timer.png 将 PNG 发送至自行配置的 HTTPS 聊天补全地址 VISION_URL，另需 VISION_MODEL、VISION_KEY。保存响应并与图数据逐项比较。只用模拟响应检查过比较逻辑，未验证任何厂商。
+
 

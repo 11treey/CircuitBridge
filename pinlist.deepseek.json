@@ -1,0 +1,84 @@
+{
+  "sample": "pinlist",
+  "date": "2026-12-30",
+  "model": "deepseek-flash",
+  "usage": {
+    "prompt_tokens": 926,
+    "completion_tokens": 149,
+    "total_tokens": 1075,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "safety_tokens": 0
+    },
+    "prompt_cache_hit_tokens": 0,
+    "prompt_cache_miss_tokens": 926
+  },
+  "seconds": 0.92,
+  "parts": {
+    "D1": {
+      "device": "1N4148",
+      "center": [
+        125,
+        350
+      ],
+      "rotation": 0,
+      "nets": [
+        "VCC",
+        "NODE"
+      ]
+    },
+    "LED1": {
+      "device": "LED_0603-R",
+      "center": [
+        375,
+        350
+      ],
+      "rotation": 0,
+      "nets": [
+        "GND",
+        "LIGHT"
+      ]
+    },
+    "Q1": {
+      "device": "SS8050",
+      "center": [
+        625,
+        350
+      ],
+      "rotation": 0,
+      "nets": [
+        "GND",
+        "BASE",
+        "NODE"
+      ]
+    },
+    "U1": {
+      "device": "LM358P",
+      "center": [
+        875,
+        350
+      ],
+      "rotation": 0,
+      "nets": [
+        "OUT",
+        "NEG",
+        "POS",
+        "GND",
+        "PLUS",
+        "MINUS",
+        "CTRL",
+        "VCC"
+      ]
+    }
+  },
+  "correct": [
+    "D1",
+    "LED1",
+    "Q1",
+    "U1"
+  ],
+  "passed": true
+}

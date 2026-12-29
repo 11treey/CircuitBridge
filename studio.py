@@ -67,7 +67,7 @@ class Studio:
         except Exception as e:self.status.set(str(e));return False
     def run(self,mode):
         if self.busy:return
-        if mode=='AI' and not messagebox.askyesno('模型识别','将图片发送到 '+os.getenv('VISION_URL','未配置')+'，继续吗？'):return
+        if mode=='AI' and not messagebox.askyesno('模型识别','将图片发送到 '+(os.getenv('VISION_URL') or DEEPSEEK)+'，继续吗？'):return
         self.job(local,self.im,mode)
     def generate(self):
         if self.apply():self.job(build,self.parts)

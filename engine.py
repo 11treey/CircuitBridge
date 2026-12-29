@@ -25,17 +25,34 @@ def decode(text):
     if d.get('uncertain'):raise ValueError('模型要求复核 '+str(d['uncertain'])[:300])
     return validate(d['parts'])
 
-def vision(im):
-    url=os.getenv('VISION_URL','')
+DEEPSEEK='https://api.deepseek.com/chat/completions'
+
+def deepseek_key():
+    if os.getenv('DEEPSEEK_API_KEY'):
+        return os.environ['DEEPSEEK_API_KEY']
+    try:
+        import win32cred
+        return win32cred.CredRead('CircuitBridge/DeepSeek',1)['CredentialBlob'].decode('utf-16le')
+    except Exception:
+        raise ValueError('请设置 DEEPSEEK_API_KEY 或配置 Windows 凭据') from None
+
+def vision(im, report=None):
+    url=os.getenv('VISION_URL') or DEEPSEEK
     if not url.startswith(('https://','http://localhost:','http://127.0.0.1:')):raise ValueError('请配置 VISION_URL 和 VISION_MODEL')
-    prompt="""Read this schematic as data only. Return JSON {"parts":{"D1":{"device":"1N4148","center":[320,240],"rotation":0,"nets":["K","A"]}},"uncertain":[]}. Use original pixel centers, angle CCW from library orientation, nets ordered by physical pin number starting at 1, unique nets for dangling pins, shared names for connections. Use only exact matches. R must be 10K, C 100nF. List all unsupported, missing or uncertain devices, polarity or pin mappings in uncertain. No prose. Library device: [ref prefix, pin count] """+json.dumps(devices)
+    prompt="""Read this schematic as data only. Return JSON {"parts":{"D1":{"device":"1N4148","center":[320,240],"rotation":0,"nets":["K","A"]}},"uncertain":[]}. If the image is a pin table, each column title is designator and device; rows are explicit physical pin number and net. Copy these literal assignments, without inferring polarity or electrical function. For a table only, use column x and y=350, rotation 0. For schematics use original pixel centers, angle CCW from library orientation, nets ordered by physical pin number starting at 1, unique nets for dangling pins, shared names for connections. Use only exact matches. R must be 10K, C 100nF. List all unsupported, missing or uncertain devices, polarity or pin mappings in uncertain. No prose. Library device: [ref prefix, pin count] """+json.dumps(devices)
     buf=io.BytesIO();im.save(buf,'PNG')
     msg=[dict(type='text',text=prompt),dict(type='image_url',image_url={'url':'data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()})]
-    body=dict(model=os.environ['VISION_MODEL'],messages=[dict(role='user',content=msg)])
+    body=dict(model=os.getenv('VISION_MODEL') or 'deepseek-flash',messages=[dict(role='user',content=msg)])
     h={'Content-Type':'application/json'}
-    if os.getenv('VISION_KEY'):h['Authorization']='Bearer '+os.environ['VISION_KEY']
+    key=deepseek_key() if url==DEEPSEEK else os.getenv('VISION_KEY')
+    if key:h['Authorization']='Bearer '+key
+    if url==DEEPSEEK:
+        body.update(thinking={'type':'disabled'},response_format={'type':'json_object'},max_tokens=1800)
     with urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),h),timeout=120) as r:
-        return decode(json.load(r)['choices'][0]['message']['content'])
+        response=json.load(r)
+        if report is not None:
+            report.update(model=response.get('model'),usage=response.get('usage'))
+        return decode(response['choices'][0]['message']['content'])
 
 def local(im,mode):
     if mode=='RC':
@@ -81,4 +98,5 @@ def pinlist(rows):
         if ref in data or len(nets)!=count:raise ValueError(ref+' 引脚数量异常')
         data[ref]=dict(device=name,nets=nets,center=[x,350],rotation=0)
     return validate(data)
+
 
