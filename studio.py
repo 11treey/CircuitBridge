@@ -12,12 +12,13 @@ class Studio:
         self.pool=ThreadPoolExecutor(1);self.busy=False;self.parts={}
         bar=tk.Frame(r,bg='#102338');bar.pack(fill='x')
         tk.Label(bar,text='CircuitBridge  AI',fg='#66efcf',bg='#102338',font=('Segoe UI',17,'bold')).pack(side='left',padx=20,pady=14)
-        for title,cmd in [('打开图片',self.pick),('阻容走线',lambda:self.run('RC')),('555 识别',lambda:self.run('OCR')),('引脚表',lambda:self.run('Pins')),('模型识别',lambda:self.run('AI')),('应用纠错',self.apply),('生成工程',self.generate)]:
+        for title,cmd in [('打开图片',self.pick),('阻容走线',lambda:self.run('RC')),('555 识别',lambda:self.run('OCR')),('引脚表',lambda:self.run('Pins')),('模型识别',lambda:self.run('AI')),('复核详情',self.details),('应用纠错',self.apply),('生成工程',self.generate)]:
             ttk.Button(bar,text=title,command=cmd).pack(side='left',padx=5,ipady=5)
         self.status=tk.StringVar()
         ttk.Label(r,textvariable=self.status,padding=12).pack(side='bottom',fill='x')
         panel=ttk.Frame(r,padding=12);panel.pack(side='right',fill='y')
         ttk.Label(panel,text='器件和引脚   /   按编号从 1 开始',padding=5).pack()
+        ttk.Button(panel,text='导入复核 JSON',command=self.restore).pack(fill='x')
         self.list=tk.Listbox(panel,width=42,height=10,font=('Consolas',11),exportselection=False)
         self.list.pack();self.list.bind('<<ListboxSelect>>',self.select)
         ttk.Label(panel,text='编辑选中器件后，点击「应用纠错」',padding=8).pack()
@@ -25,12 +26,24 @@ class Studio:
         self.canvas=tk.Canvas(r,bg='#e6edf3',highlightthickness=0);self.canvas.pack(fill='both',expand=True)
         self.canvas.bind('<Configure>',self.draw)
         self.load(Path(__file__).with_name('network.png'))
+    def restore(self):
+        if self.busy:return
+        f=filedialog.askopenfilename(filetypes=[('复核文件','*.json')])
+        if not f:return
+        try:
+            d=json.loads(Path(f).read_text(encoding='utf-8-sig'))
+            if d.get('image_size') and list(self.im.size)!=d['image_size']:raise ValueError('请先打开对应尺寸的原图')
+            parts=validate(d['parts'])
+            issues=[str(i) for i in d.get('issues',[])]
+            self.parts=parts;self.issues=issues+[d.get('notes') or '导入数据，请与原图核对']
+            self.refresh();self.status.set('已导入复核结果，请核对原图及器件位置。');self.details()
+        except Exception as e:messagebox.showerror('导入失败',str(e))
     def pick(self):
         if self.busy:return
         p=filedialog.askopenfilename(filetypes=[('原理图','*.png *.jpg *.jpeg *.bmp')])
         if p:self.load(p)
     def load(self,p):
-        self.im=Image.open(p).convert('RGB');self.parts={};self.refresh()
+        self.issues=[];self.im=Image.open(p).convert('RGB');self.parts={};self.refresh()
         self.status.set(Path(p).name+'    请选择识别方式。模型识别会发送图片，其他方式在本机运行。')
     def refresh(self,index=0):
         self.list.delete(0,'end');self.edit.delete('1.0','end')
@@ -68,8 +81,21 @@ class Studio:
     def run(self,mode):
         if self.busy:return
         if mode=='AI' and not messagebox.askyesno('模型识别','将图片发送到 '+(os.getenv('VISION_URL') or DEEPSEEK)+'，继续吗？'):return
-        self.job(local,self.im,mode)
+        self.parts={};self.issues=[];self.refresh()
+        if mode=='AI':self.job(vision,self.im,None,True)
+        else:self.job(local,self.im,mode)
+    def details(self):
+        from tkinter.scrolledtext import ScrolledText
+        w=tk.Toplevel(self.r);w.title('识别复核 / 不会自动替换未匹配器件')
+        box=ScrolledText(w,width=80,height=22,wrap='word',font=('Microsoft YaHei',11))
+        box.pack(fill='both',expand=True)
+        box.insert('end','已匹配候选 '+str(len(self.parts))+' 个。请核对脚序、极性和网络。'+chr(10)*2+(chr(10)*2).join(self.issues))
+        box.configure(state='disabled')
     def generate(self):
+        if self.busy:return
+        if not self.parts:
+            self.status.set('没有可生成的器件，请先识别或查看复核详情');return
+        if self.issues and not messagebox.askyesno('仅生成局部草稿','仍有未匹配器件或不确定项。仅生成右侧列出的候选器件，工程不完整，不能直接制板。继续吗？'):return
         if self.apply():self.job(build,self.parts)
     def job(self,fn,*args):
         self.busy=True;self.status.set('正在生成并回读工程…' if fn==build else '正在分析图片…')
@@ -79,10 +105,16 @@ class Studio:
             self.busy=False
             try:
                 result=f.result()
-                if fn==build:self.status.set('回读通过  '+str(result))
+                if fn==build:self.status.set(('局部草稿回读通过  ' if self.issues else '回读通过  ')+str(result))
+                elif fn==vision:
+                    self.parts,self.issues=result;self.refresh()
+                    self.status.set(f'已匹配 {len(self.parts)} 个候选，{len(self.issues)} 条复核提示。请核对原图。')
+                    if self.issues:self.details()
                 else:
                     self.parts=result;self.refresh();self.status.set(f'{len(result)} 个器件，请核对引脚和器件参数。')
-            except Exception as e:self.status.set('未完成  '+str(e)[:120])
+            except Exception as e:
+                self.status.set('未完成，请查看错误详情')
+                messagebox.showerror('操作未完成',str(e))
         poll()
 if __name__=='__main__':
     root=tk.Tk();Studio(root);root.mainloop()

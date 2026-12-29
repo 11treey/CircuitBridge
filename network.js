@@ -1,6 +1,14 @@
 const cache={}, pins={}, routes=Object.values(parts).flatMap(o=>o.wires||[]);
 for(const [ref,item] of Object.entries(parts)){
  const k=ref[0], name=item.device||(k=="U"?"NE555P":k=="R"?"Res_0603":"CC0805KKX7R0BB104");
+ const entry=library[name];
+ if(entry){
+  for(const q of [name,entry.name]){
+   cache[name]=(await eda.lib_Device.search(q)).find(x=>x.supplierId===name && x.footprintName===entry.package);
+   if(cache[name])break;
+  }
+  if(!cache[name])throw Error("Missing exact package "+name);
+ }
  cache[name]??=(await eda.lib_Device.search(name==="CC0805KKX7R0BB104"?"100nF":name)).find(x=>x.name===name);
  if(!cache[name])throw Error(name);
  const [x,y]=item.center;
@@ -10,7 +18,7 @@ for(const [ref,item] of Object.entries(parts)){
  if(pp.length!==item.nets.length)throw Error(ref+" pin count "+pp.length);
  pins[ref]={};
  for(const p of pp){
-  let n=item.nets[Number(p.pinNumber)-1];
+  let n=item.nets[entry?Object.keys(entry.pins).indexOf(String(p.pinNumber)):Number(p.pinNumber)-1];
   if(!n)throw Error(ref);
   pins[ref][p.pinNumber]=[p.x,p.y];
   if(!routes.length){

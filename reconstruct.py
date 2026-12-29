@@ -1,3 +1,4 @@
+from matcher import catalog
 from PIL import Image,ImageDraw
 import numpy as np
 from pathlib import Path
@@ -63,7 +64,7 @@ def verify(parts,result):
     comps=json.loads(result[2])['components']
     actual={c['props']['Designator']:{p['number']:p['net'] for p in c['pinInfoMap'].values()} for c in comps.values()}
     if isinstance(parts,dict):
-        expected={ref:{str(i):n for i,n in enumerate(item['nets'],1)} for ref,item in parts.items()}
+        expected={ref:dict(zip(catalog[item['device']]['pins'],item['nets'])) if item.get('device') in catalog else {str(i):n for i,n in enumerate(item['nets'],1)} for ref,item in parts.items()}
         if actual!=expected or len(comps)!=len(parts): raise ValueError((expected,actual))
         for c in comps.values():
             props=c['props']
@@ -81,6 +82,7 @@ def verify(parts,result):
 
 
 def build(parts):
+    lib={o['device']:catalog[o['device']] for o in parts.values() if o.get('device') in catalog} if isinstance(parts,dict) else {}
     name='CB_'+uuid.uuid4().hex[:8]
     s=open_session()
     try:
@@ -90,17 +92,17 @@ def build(parts):
     path=Path.home()/'Documents/LCEDA-Pro/projects'/name/(name+'.eprj3')
     print(path,flush=True)
     if not path.exists():raise FileNotFoundError(path)
-    s=open_session('--path',str(path))
+    s=cli('open','--mode','half_offline' if lib else 'offline','--path',str(path))['sessionId']
     page='let p=(await eda.dmt_Schematic.getAllSchematicsInfo())?.[0]?.page?.[0];return p?await eda.dmt_EditorControl.openDocument(p.uuid):false'
     try:
         for _ in range(10):
             if invoke(s,page): break
         else: raise RuntimeError("page")
         script='network.js' if isinstance(parts,dict) else 'place.js'
-        code='const parts='+json.dumps(parts)+';'+Path(__file__).with_name(script).read_text(encoding='utf8')
+        code='const library='+json.dumps(lib)+';const parts='+json.dumps(parts)+';'+Path(__file__).with_name(script).read_text(encoding='utf8')
         if not invoke(s,code): raise RuntimeError('save')
     finally:cli('session','close','--session',s)
-    s=open_session('--path',str(path))
+    s=cli('open','--mode','half_offline' if lib else 'offline','--path',str(path))['sessionId']
     try:
         for _ in range(10):
             if invoke(s,page): break
@@ -114,6 +116,7 @@ if __name__=='__main__':
     parts=parse(Image.open(sys.argv[1]))
     print(parts,flush=True)
     build(parts)
+
 
 
 
