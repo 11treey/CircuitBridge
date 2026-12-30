@@ -47,7 +47,7 @@ def scan(im,box):
         data.setdefault('uncertain',[]).append(f'CV 不可用，仅使用模型结果，请复核。{exc}')
         return data
 
-def merge(rows):
+def merge(rows, progress=None):
     parts={};issues=[];seen=set()
     for i,row in enumerate(rows,1):
         issues.extend(f'区域 {i}  {s}' for s in row.get('uncertain',[]))
@@ -77,6 +77,9 @@ def merge(rows):
                 issues.append(f'{ref} 数据不完整')
                 continue
             parts[ref]=item
+    if progress is not None:
+        from cli_review import reconcile
+        reconcile(parts,issues,progress)
     valid,issues=review_result(dict(parts=parts,uncertain=issues))
     evidence=[b for row in rows for b in row.get('evidence',[])]
     if evidence:
@@ -92,7 +95,10 @@ def analyze(im,boxes,progress=lambda s:None,folder=None):
         except Exception as e:row=dict(parts={},uncertain=[str(e)])
         rows.append(row)
         if folder: (folder/f'{i}.json').write_text(json.dumps(row,ensure_ascii=False,indent=2),encoding='utf8')
-    return merge(rows)
+    return merge(rows,progress)
+
+def whole(im,progress):
+    return merge([vision(im,partial=True,raw_region=True)],progress)
 
 if __name__=='__main__':
     import sys

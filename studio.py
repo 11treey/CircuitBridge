@@ -32,7 +32,7 @@ from engine import *
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from reconstruct import build
-from regions import regions,analyze
+from regions import regions,analyze,whole
 
 class Studio:
     def __init__(self,r):
@@ -48,7 +48,7 @@ class Studio:
         self.area=ttk.Combobox(panel,state='readonly')
         self.area.pack(fill='x')
         self.area.bind('<<ComboboxSelected>>',self.draw)
-        ttk.Button(panel,text='分区识别 · CV + 大模型',command=self.segment).pack(fill='x')
+        ttk.Button(panel,text='分区识别 · CV + 大模型 + CLI',command=self.segment).pack(fill='x')
         ttk.Label(panel,text='器件和引脚   /   按编号从 1 开始',padding=5).pack()
         ttk.Button(panel,text='导入复核 JSON',command=self.restore).pack(fill='x')
         self.list=tk.Listbox(panel,width=42,height=10,font=('Consolas',11),exportselection=False)
@@ -62,7 +62,7 @@ class Studio:
         if self.busy:return
         i=self.area.current()
         boxes=self.boxes[i-1:i] if i>0 else self.boxes
-        if not messagebox.askyesno('分区识别',f'向 {(os.getenv("VISION_URL") or DEEPSEEK)} 发送 {len(boxes)} 个裁剪区域，按次计费。结果将替换当前列表，继续吗？'):return
+        if not messagebox.askyesno('分区识别',f'向 {(os.getenv("VISION_URL") or DEEPSEEK)} 发送 {len(boxes)} 个裁剪区域，按次计费。随后通过 CLI 查询官方器件库。结果将替换当前列表，继续吗？'):return
         self.progress='准备分区'
         self.job(analyze,self.im,boxes,lambda s:setattr(self,'progress',s))
     def restore(self):
@@ -142,9 +142,11 @@ class Studio:
         except Exception as e:self.status.set(str(e));return False
     def run(self,mode):
         if self.busy:return
-        if mode=='AI' and not messagebox.askyesno('模型识别','将图片发送到 '+(os.getenv('VISION_URL') or DEEPSEEK)+'，继续吗？'):return
+        if mode=='AI' and not messagebox.askyesno('模型识别','将图片发送到 '+(os.getenv('VISION_URL') or DEEPSEEK)+'，随后通过 CLI 查询官方器件库，继续吗？'):return
         self.parts={};self.issues=[];self.refresh()
-        if mode=='AI':self.job(vision,self.im,None,True)
+        if mode=='AI':
+            self.progress='整图识别中…'
+            self.job(whole,self.im,lambda s:setattr(self,'progress',s))
         else:self.job(local,self.im,mode)
     def details(self):
         from tkinter.scrolledtext import ScrolledText
@@ -164,13 +166,13 @@ class Studio:
         f=self.pool.submit(fn,*args)
         def poll():
             if not f.done():
-                if fn==analyze:self.status.set(self.progress)
+                if fn in (whole,analyze):self.status.set(self.progress)
                 self.r.after(200,poll);return
             self.busy=False
             try:
                 result=f.result()
                 if fn==build:self.status.set(('局部草稿回读通过  ' if self.issues else '回读通过  ')+str(result))
-                elif fn in (vision,analyze):
+                elif fn in (whole,analyze):
                     self.parts,self.issues=result;self.refresh()
                     self.status.set(f'已匹配 {len(self.parts)} 个候选，{len(self.issues)} 条复核提示。请核对原图。')
                     if self.issues:self.details()
