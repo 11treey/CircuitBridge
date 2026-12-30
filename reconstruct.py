@@ -81,6 +81,21 @@ def verify(parts,result):
     print('PASS',actual)
 
 
+def verify_layout(parts,plan,positions):
+    occupied={}
+    for ref,item in parts.items():
+        expected=[*plan[ref]['point'],item.get('rotation',0)]
+        if positions.get(ref)!=expected:
+            raise ValueError(f'{ref} 位置或角度回读不符 {expected} / {positions.get(ref)}')
+        if 'bounds' not in plan[ref]:continue  # Existing routed drawings retain their own grid.
+        x,y,_=positions[ref]
+        l,b,r,t=[v+(x,y)[i%2] for i,v in enumerate(plan[ref]['bounds'])]
+        if l<20 or b<20 or r>1150 or t>805 or (r>450 and b<205):
+            raise ValueError(f'{ref} 越界或进入标题栏')
+        for other,(u,v,w,h) in occupied.items():
+            if l<w and r>u and b<h and t>v:raise ValueError(f'{ref} 与 {other} 重叠')
+        occupied[ref]=(l,b,r,t)
+
 def build(parts):
     lib={o['device']:catalog[o['device']] for o in parts.values() if o.get('device') in catalog} if isinstance(parts,dict) else {}
     name='CB_'+uuid.uuid4().hex[:8]
@@ -100,16 +115,20 @@ def build(parts):
         else: raise RuntimeError("page")
         script='network.js' if isinstance(parts,dict) else 'place.js'
         code='const library='+json.dumps(lib)+';const parts='+json.dumps(parts)+';'+Path(__file__).with_name(script).read_text(encoding='utf8')
-        if not invoke(s,code): raise RuntimeError('save')
+        plan=invoke(s,code)
+        if not plan: raise RuntimeError('save')
     finally:cli('session','close','--session',s)
     s=cli('open','--mode','half_offline' if lib else 'offline','--path',str(path))['sessionId']
     try:
         for _ in range(10):
             if invoke(s,page): break
         else: raise RuntimeError("page")
-        result=invoke(s,'return [(await eda.sch_PrimitiveComponent.getAll()).map(c=>c.designator),(await eda.sch_PrimitiveWire.getAll()).length,await eda.sch_Netlist.getNetlist()]')
+        result=invoke(s,'const cs=await eda.sch_PrimitiveComponent.getAll();return [cs.map(c=>c.designator),(await eda.sch_PrimitiveWire.getAll()).length,await eda.sch_Netlist.getNetlist(),Object.fromEntries(cs.map(c=>[c.designator,[c.x,c.y,c.rotation]]))]')
+        if isinstance(parts,dict):
+            result.append(plan)
         path.with_suffix('.review.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
         verify(parts,result)
+        if isinstance(parts,dict):verify_layout(parts,plan,result[3])
         return path
     finally:cli('session','close','--session',s)
 if __name__=='__main__':
