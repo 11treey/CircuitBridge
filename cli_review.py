@@ -37,7 +37,7 @@ def check_symbol(item, entry, symbol):
     return True
 
 
-def reconcile(parts, issues, progress):
+def reconcile(parts, issues, progress, geometry=None):
     queries, refs = {}, {}
     for ref, item in parts.items():
         raw = item['device']
@@ -78,6 +78,8 @@ def reconcile(parts, issues, progress):
                 raise ValueError('料号无法唯一确认')
             if check_symbol(parts[ref],catalog[q],matches[0]):
                 passed += 1
+                if geometry is not None and matches[0].get('geometry'):
+                    geometry[q]=(matches[0]['geometry'],list(catalog[q]['pins']))
             else:
                 issues.append(f'{ref} CLI 缺失符号引脚，未核验')
         except ValueError as exc:

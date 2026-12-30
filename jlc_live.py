@@ -46,6 +46,8 @@ def inspect_devices(queries, progress):
                 return await Promise.all(xs.slice(0,3).map(async x=>{
                   const g=await eda.lib_Symbol.getGeometry(x.symbolUuid,x.symbol?.libraryUuid||x.libraryUuid);
                   return {id:x.supplierId,name:x.name,pkg:x.footprintName,
+                    geometry:g && {body:g.bodyBBox,full:g.fullBBox,
+                      pins:g.pins.map(p=>[String(p.pinNumber),p.x,p.y,p.rotation])},
                     pins:g?.pins.map(p=>[String(p.pinNumber),String(p.pinName)])};
                 }));
               } catch(e) {

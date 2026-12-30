@@ -363,6 +363,10 @@ class Studio:
             obj=self.parts[ref]
             code=obj['device'];entry=catalog.get(code,{})
             self.info.config(text=f"位号    {ref}    ·    {len(obj['nets'])} 脚\n型号    {entry.get('name',code)}\n封装    {entry.get('package','待核对')}")
+            pose=self.marks.get(ref,{}).get('alignment')
+            if pose:
+                hits=sum(bool(p[3]) for p in pose['pins'].values())
+                self.hint.configure(text=f"原图引脚   青色命中 {hits} / {len(pose['pins'])}，灰色待核对\n{pose['rotation']}°  "+('镜像' if pose['mirror'] else '无镜像')+('  ·  脚序待核对' if pose['ambiguous'] else ''))
             self.query.insert(0,code)
             self.edit.insert('end',json.dumps(obj,indent=2,ensure_ascii=False))
         else:
@@ -406,6 +410,15 @@ class Studio:
                 x1,y1,x2,y2=c.bbox(tag)
                 bg=c.create_rectangle(x1-4,y1-1,x2+4,y2+1,fill=col,outline='')
                 c.tag_lower(bg,tag)
+        pose=self.marks.get(self.ref,{}).get('alignment')
+        if pose:
+            for pin,(x,y,angle,hit) in pose['pins'].items():
+                u,v=pos(x,y)
+                col='#007d99' if hit else '#697782'
+                c.create_oval(u-3,v-3,u+3,v+3,outline=WHITE,fill=col)
+                if z>1.3:
+                    dx,dy={0:(1,0),90:(0,-1),180:(-1,0),270:(0,1)}[angle]
+                    c.create_text(u+15*dx,v+15*dy,text=pin,fill=col,font=('Segoe UI',8,'bold'))
 
     def point(self,event):
         return tuple((p-o)/self.scale for p,o in zip((event.x,event.y),self.origin))
@@ -439,6 +452,7 @@ class Studio:
                     data={k:{a:b for a,b in v.items() if a!='wires'} for k,v in data.items()}
                     self.confirmed.clear()
                 self.confirmed.discard(self.ref)
+                self.marks.get(self.ref,{}).pop('alignment',None)
                 self.parts=data
             if self.index and self.box_for(obj['center'])!=self.index:self.index=0
             self.refresh(self.ref)

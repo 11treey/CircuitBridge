@@ -47,7 +47,7 @@ def scan(im,box):
         data.setdefault('uncertain',[]).append(f'CV 不可用，仅使用模型结果，请复核。{exc}')
         return data
 
-def merge(rows, progress=None):
+def merge(rows, progress=None, im=None):
     parts={};issues=[];seen=set()
     for i,row in enumerate(rows,1):
         issues.extend(f'区域 {i}  {s}' for s in row.get('uncertain',[]))
@@ -77,11 +77,16 @@ def merge(rows, progress=None):
                 issues.append(f'{ref} 数据不完整')
                 continue
             parts[ref]=item
+    geometry={}
     if progress is not None:
         from cli_review import reconcile
-        reconcile(parts,issues,progress)
+        reconcile(parts,issues,progress,geometry)
     valid,issues=review_result(dict(parts=parts,uncertain=issues))
     evidence=[b for row in rows for b in row.get('evidence',[])]
+    if im is not None and geometry and evidence:
+        from geometry import align_image
+        progress('正在对齐官方符号与原图导线…')
+        align_image(im,valid,evidence,geometry,issues)
     if evidence:
         issues.insert(0,f"CV 确认位置 {sum('ref' in b for b in evidence)} 个，追踪连接点 {sum('junction' in b for b in evidence)} 个")
         issues.extend(f"{b['ref']} → 卡座 {b['pin']} 脚 {b['net']}，连接点 {b['junction']}" for b in evidence if 'junction' in b)
@@ -104,7 +109,7 @@ def analyze(im,boxes,progress=lambda s:None,folder=None,with_evidence=False):
         except Exception as e:row=dict(parts={},uncertain=[str(e)])
         rows.append(row)
         if folder: (folder/f'{i}.json').write_text(json.dumps(row,ensure_ascii=False,indent=2),encoding='utf8')
-    result=merge(rows,progress)
+    result=merge(rows,progress,im)
     if with_evidence:return (*result,[display_evidence(row) for row in rows])
     return result
 

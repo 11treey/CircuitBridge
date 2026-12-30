@@ -26,6 +26,7 @@ for(const [ref,item] of Object.entries(parts)){
  const g=geo[name];
  if(!g?.fullBBox||!g.bodyBBox)throw Error(ref+" missing symbol geometry");
  const rotate=(x,y)=>{
+  if(item.mirror)x=-x;
   for(let i=0;i<(item.rotation||0);i+=90)[x,y]=[-y,x];
   return [x,y];
  };
@@ -96,11 +97,22 @@ if(!routes.length){
 for(const [ref,item] of entries){
  const name=item.device||(ref[0]=="U"?"NE555P":ref[0]=="R"?"Res_0603":"CC0805KKX7R0BB104");
  const entry=library[name];
- const c=await eda.sch_PrimitiveComponent.create(cache[name],...plan[ref].point,undefined,item.rotation||0);
+ const c=await eda.sch_PrimitiveComponent.create(cache[name],...plan[ref].point,undefined,item.rotation||0,!!item.mirror);
  await c.setState_Designator(ref).done();
  const pp=await c.getAllPins();
  if(pp.length!==item.nets.length)throw Error(ref+" pin count "+pp.length);
+ if(!routes.length){
+  for(const pin of geo[name].pins){
+   const actual=pp.find(p=>String(p.pinNumber)===String(pin.pinNumber));
+   let x=item.mirror?-pin.x:pin.x,y=pin.y;
+   for(let i=0;i<(item.rotation||0);i+=90)[x,y]=[-y,x];
+   const [u,v]=plan[ref].point;
+   if(!actual||Math.hypot(actual.x-u-x,actual.y-v-y)>.1)
+    throw Error(ref+" pin geometry mismatch "+pin.pinNumber);
+  }
+ }
  pins[ref]={};
+ plan[ref].pinPositions=pins[ref];
  for(const p of pp){
   let n=item.nets[entry?Object.keys(entry.pins).indexOf(String(p.pinNumber)):Number(p.pinNumber)-1];
   if(!n)throw Error(ref);

@@ -15,6 +15,7 @@ def validate(parts):
         if not re.fullmatch(prefix+r'[0-9]+',ref):raise ValueError('检查位号 '+ref)
         if len(o['center'])!=2 or any(type(x)!=int or not 0<=x<=3000 for x in o['center']):raise ValueError(ref+' 坐标异常')
         if o['rotation'] not in (0,90,180,270):raise ValueError(ref+' 角度异常')
+        if type(o.get('mirror',False)) is not bool:raise ValueError(ref+' 镜像参数异常')
         if not isinstance(o['nets'],list) or len(o['nets'])!=count or not all(re.fullmatch(r'[A-Za-z0-9_+./-]{1,40}',n) for n in o['nets']):raise ValueError(ref+' 请核对引脚网络')
         if o.get('value') and o['value']!=(catalog[name]['value'] if name in catalog else {'R':'10K','C':'100nF'}.get(prefix,name)):raise ValueError(ref+' 库参数不匹配')
         for net,line in o.get('wires',[]):
