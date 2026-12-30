@@ -29,11 +29,23 @@ def scan(im,box):
     scale=max(1,min(4,1600/max(crop.size)))
     big=crop.resize(tuple(round(i*scale) for i in crop.size),Image.Resampling.LANCZOS)
     data=vision(big,partial=True,raw_region=True)
-    for part in data['parts'].values():
+    for ref,part in list(data['parts'].items()):
+        if not isinstance(part,dict) or not isinstance(part.get('center'),list) or len(part['center'])!=2 or not all(type(n) in (int,float) for n in part['center']):
+            data.setdefault('uncertain',[]).append(f'{ref} 坐标缺失，暂不生成')
+            del data['parts'][ref]
+            continue
         u,v=part['center']
-        if not (0<=u<big.width and 0<=v<big.height):raise ValueError('坐标超出分区')
+        if not (0<=u<big.width and 0<=v<big.height):
+            data.setdefault('uncertain',[]).append(f'{ref} 坐标超出分区')
+            del data['parts'][ref]
+            continue
         part['center']=[x+round(u/scale),y+round(v/scale)]
-    return data
+    try:
+        from evidence import fuse
+        return fuse(im,box,data)
+    except Exception as exc:
+        data.setdefault('uncertain',[]).append(f'CV 不可用，仅使用模型结果，请复核。{exc}')
+        return data
 
 def merge(rows):
     parts={};issues=[];seen=set()
@@ -65,12 +77,17 @@ def merge(rows):
                 issues.append(f'{ref} 数据不完整')
                 continue
             parts[ref]=item
-    return review_result(dict(parts=parts,uncertain=issues))
+    valid,issues=review_result(dict(parts=parts,uncertain=issues))
+    evidence=[b for row in rows for b in row.get('evidence',[])]
+    if evidence:
+        issues.insert(0,f"CV 确认位置 {sum('ref' in b for b in evidence)} 个，追踪连接点 {sum('junction' in b for b in evidence)} 个")
+        issues.extend(f"{b['ref']} → 卡座 {b['pin']} 脚 {b['net']}，连接点 {b['junction']}" for b in evidence if 'junction' in b)
+    return valid,issues
 
 def analyze(im,boxes,progress=lambda s:None,folder=None):
     rows=[]
     for i,box in enumerate(boxes,1):
-        progress(f'分区识别 {i}/{len(boxes)}')
+        progress(f'分区识别 · CV + 大模型 {i}/{len(boxes)}')
         try:row=scan(im,box)
         except Exception as e:row=dict(parts={},uncertain=[str(e)])
         rows.append(row)

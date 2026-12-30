@@ -48,7 +48,7 @@ class Studio:
         self.area=ttk.Combobox(panel,state='readonly')
         self.area.pack(fill='x')
         self.area.bind('<<ComboboxSelected>>',self.draw)
-        ttk.Button(panel,text='分区识别（DeepSeek / 已配置模型）',command=self.segment).pack(fill='x')
+        ttk.Button(panel,text='分区识别 · CV + 大模型',command=self.segment).pack(fill='x')
         ttk.Label(panel,text='器件和引脚   /   按编号从 1 开始',padding=5).pack()
         ttk.Button(panel,text='导入复核 JSON',command=self.restore).pack(fill='x')
         self.list=tk.Listbox(panel,width=42,height=10,font=('Consolas',11),exportselection=False)
