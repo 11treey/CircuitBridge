@@ -12,7 +12,7 @@ class Studio:
         self.pool=ThreadPoolExecutor(1);self.busy=False;self.parts={}
         bar=tk.Frame(r,bg='#102338');bar.pack(fill='x')
         tk.Label(bar,text='CircuitBridge  AI',fg='#66efcf',bg='#102338',font=('Segoe UI',17,'bold')).pack(side='left',padx=20,pady=14)
-        for title,cmd in [('打开图片',self.pick),('阻容走线',lambda:self.run('RC')),('555 识别',lambda:self.run('OCR')),('引脚表',lambda:self.run('Pins')),('模型识别',lambda:self.run('AI')),('复核详情',self.details),('应用纠错',self.apply),('生成工程',self.generate)]:
+        for title,cmd in [('打开图片',self.pick),('阻容走线',lambda:self.run('RC')),('555 识别',lambda:self.run('OCR')),('引脚表',lambda:self.run('Pins')),('模型识别',lambda:self.run('AI')),('查询官方库',self.lookup_selected),('复核详情',self.details),('应用纠错',self.apply),('生成工程',self.generate)]:
             ttk.Button(bar,text=title,command=cmd).pack(side='left',padx=5,ipady=5)
         self.status=tk.StringVar()
         ttk.Label(r,textvariable=self.status,padding=12).pack(side='bottom',fill='x')
@@ -54,6 +54,22 @@ class Studio:
         if not self.list.curselection():return
         self.ref=list(self.parts)[self.list.curselection()[0]]
         self.edit.delete('1.0','end');self.edit.insert('end',json.dumps(self.parts[self.ref],indent=2));self.draw()
+    def lookup_selected(self):
+        if not getattr(self, 'ref', None):
+            messagebox.showinfo('官方器件库','请先选择一个器件。'); return
+        from jlc_live import search
+        query=str(self.parts[self.ref].get('device',''))
+        self.status.set('正在查询嘉立创官方器件库…')
+        f=self.pool.submit(search,query)
+        def poll():
+            if not f.done(): self.r.after(200,poll); return
+            try:
+                rows=f.result()
+                self.status.set(f'官方库返回 {len(rows)} 个候选，请核对后再生成。')
+                self.issues.append(query+' 官方库候选\n'+json.dumps(rows[:5],ensure_ascii=False,indent=2))
+                self.details()
+            except Exception as e: messagebox.showerror('查询失败',str(e))
+        poll()
     def draw(self,*args):
         c=self.canvas;c.delete('all')
         w,h=c.winfo_width(),c.winfo_height()

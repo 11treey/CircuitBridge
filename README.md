@@ -71,5 +71,7 @@ timer_demo.py 用 Arial Bold 生成合成图。OCR 输出框和分数保存在 t
 
 
 ## 官方器件匹配
+
+Studio 的「查询官方库」会通过本机嘉立创EDA专业版 CLI 实时调用 `eda.lib_Device.search`，展示器件名称、供应商料号、封装和符号候选。结果仍需核对型号、封装、极性和引脚后再生成工程。
 在嘉立创专业版用 lib_Device.search 检索、放置候选并通过 getAllPins 读取引脚，整理为 catalog.json。python matcher.py 用 13 个料号的 85 条名称、数值、料号及合成 OCR 变体训练字符 1–3 元组岭回归排序器。近似结果仅提示，精确匹配才可进入草稿。阻容按值选择的封装仅供复核。缺少的 LCD 接口保留待确认。
 运行 python catalog_check.py 会新建半离线测试工程，对 10 个器件的 92 个引脚分别赋予唯一网络，然后重开核对。测试不代表实际电路。USB 请按 catalog.json 原始脚号传入 nets 字典，界面内部列表顺序与该记录一致。新增器件走 Studio 模型识别入口。网络、极性、封装及未连接脚仍需人工核验。
