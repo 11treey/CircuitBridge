@@ -1,3 +1,30 @@
+def _select_runtime():
+    """Recover when VS Code launches the Windows script with a bare Python."""
+    import importlib.util
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    if sys.platform != 'win32' or sys.prefix != sys.base_prefix:
+        return
+    required = ('PIL', 'numpy', 'tkinter')
+    if all(importlib.util.find_spec(name) for name in required):
+        return
+    if sys.version_info[:2] == (3, 14):
+        return
+    candidate = Path.home() / 'AppData/Local/Programs/Python/Python314/python.exe'
+    if not candidate.is_file():
+        return
+    check = subprocess.run([str(candidate), '-B', '-c', 'import PIL.ImageTk, numpy, tkinter'])
+    if check.returncode == 0:
+        print('Studio 当前解释器缺少依赖，已切换至 Python 3.14。', flush=True)
+        raise SystemExit(subprocess.call([str(candidate), '-B', '-X', 'utf8',
+                                         str(Path(__file__).resolve()), *sys.argv[1:]]))
+
+
+if __name__ == '__main__':
+    _select_runtime()
+
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 from PIL import ImageTk
@@ -5,6 +32,7 @@ from engine import *
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from reconstruct import build
+from regions import regions,analyze
 
 class Studio:
     def __init__(self,r):
@@ -17,6 +45,10 @@ class Studio:
         self.status=tk.StringVar()
         ttk.Label(r,textvariable=self.status,padding=12).pack(side='bottom',fill='x')
         panel=ttk.Frame(r,padding=12);panel.pack(side='right',fill='y')
+        self.area=ttk.Combobox(panel,state='readonly')
+        self.area.pack(fill='x')
+        self.area.bind('<<ComboboxSelected>>',self.draw)
+        ttk.Button(panel,text='分区识别（DeepSeek / 已配置模型）',command=self.segment).pack(fill='x')
         ttk.Label(panel,text='器件和引脚   /   按编号从 1 开始',padding=5).pack()
         ttk.Button(panel,text='导入复核 JSON',command=self.restore).pack(fill='x')
         self.list=tk.Listbox(panel,width=42,height=10,font=('Consolas',11),exportselection=False)
@@ -26,6 +58,13 @@ class Studio:
         self.canvas=tk.Canvas(r,bg='#e6edf3',highlightthickness=0);self.canvas.pack(fill='both',expand=True)
         self.canvas.bind('<Configure>',self.draw)
         self.load(Path(__file__).with_name('network.png'))
+    def segment(self):
+        if self.busy:return
+        i=self.area.current()
+        boxes=self.boxes[i-1:i] if i>0 else self.boxes
+        if not messagebox.askyesno('分区识别',f'向 {(os.getenv("VISION_URL") or DEEPSEEK)} 发送 {len(boxes)} 个裁剪区域，按次计费。结果将替换当前列表，继续吗？'):return
+        self.progress='准备分区'
+        self.job(analyze,self.im,boxes,lambda s:setattr(self,'progress',s))
     def restore(self):
         if self.busy:return
         f=filedialog.askopenfilename(filetypes=[('复核文件','*.json')])
@@ -43,7 +82,10 @@ class Studio:
         p=filedialog.askopenfilename(filetypes=[('原理图','*.png *.jpg *.jpeg *.bmp')])
         if p:self.load(p)
     def load(self,p):
-        self.issues=[];self.im=Image.open(p).convert('RGB');self.parts={};self.refresh()
+        self.issues=[];self.im=Image.open(p).convert('RGB');self.parts={}
+        self.boxes=regions(self.im)
+        self.area['values']=[f'全部区域（{len(self.boxes)}）']+[f'区域 {i}   {x},{y} — {a},{b}' for i,(x,y,a,b) in enumerate(self.boxes,1)]
+        self.area.current(0);self.refresh()
         self.status.set(Path(p).name+'    请选择识别方式。模型识别会发送图片，其他方式在本机运行。')
     def refresh(self,index=0):
         self.list.delete(0,'end');self.edit.delete('1.0','end')
@@ -77,6 +119,10 @@ class Studio:
         self.pic=ImageTk.PhotoImage(self.im.resize((max(1,int(z*self.im.width)),max(1,int(z*self.im.height)))))
         c.create_image(w/2,h/2,image=self.pic)
         def pos(x,y):return w/2+(x-self.im.width/2)*z,h/2+(y-self.im.height/2)*z
+        for i,(x,y,a,b) in enumerate(self.boxes,1):
+            if self.area.current() in (0,i):
+                c.create_rectangle(*pos(x,y),*pos(a,b),outline='#008778',width=2)
+                c.create_text(*pos(x+12,y+12),text=str(i),fill='#008778')
         for ref,o in self.parts.items():
             for _,line in o.get('wires',[]):
                 pts=[pos(*(self.parts[a]['center'] if isinstance(a,str) else (a,b))) for a,b in zip(line[::2],line[1::2])]
@@ -117,12 +163,14 @@ class Studio:
         self.busy=True;self.status.set('正在生成并回读工程…' if fn==build else '正在分析图片…')
         f=self.pool.submit(fn,*args)
         def poll():
-            if not f.done():self.r.after(200,poll);return
+            if not f.done():
+                if fn==analyze:self.status.set(self.progress)
+                self.r.after(200,poll);return
             self.busy=False
             try:
                 result=f.result()
                 if fn==build:self.status.set(('局部草稿回读通过  ' if self.issues else '回读通过  ')+str(result))
-                elif fn==vision:
+                elif fn in (vision,analyze):
                     self.parts,self.issues=result;self.refresh()
                     self.status.set(f'已匹配 {len(self.parts)} 个候选，{len(self.issues)} 条复核提示。请核对原图。')
                     if self.issues:self.details()
