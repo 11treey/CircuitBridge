@@ -87,7 +87,16 @@ def merge(rows, progress=None):
         issues.extend(f"{b['ref']} → 卡座 {b['pin']} 脚 {b['net']}，连接点 {b['junction']}" for b in evidence if 'junction' in b)
     return valid,issues
 
-def analyze(im,boxes,progress=lambda s:None,folder=None):
+def display_evidence(row):
+    marks=list(row.get('evidence',[]))
+    known={m.get('ref') for m in marks}
+    for ref,item in row['parts'].items():
+        point=item.get('center') if isinstance(item,dict) else None
+        if ref not in known and isinstance(point,list) and len(point)==2 and all(type(x) in (int,float) for x in point):
+            marks.append(dict(ref=ref,center=point))
+    return marks
+
+def analyze(im,boxes,progress=lambda s:None,folder=None,with_evidence=False):
     rows=[]
     for i,box in enumerate(boxes,1):
         progress(f'分区识别 · CV + 大模型 {i}/{len(boxes)}')
@@ -95,10 +104,15 @@ def analyze(im,boxes,progress=lambda s:None,folder=None):
         except Exception as e:row=dict(parts={},uncertain=[str(e)])
         rows.append(row)
         if folder: (folder/f'{i}.json').write_text(json.dumps(row,ensure_ascii=False,indent=2),encoding='utf8')
-    return merge(rows,progress)
+    result=merge(rows,progress)
+    if with_evidence:return (*result,[display_evidence(row) for row in rows])
+    return result
 
-def whole(im,progress):
-    return merge([vision(im,partial=True,raw_region=True)],progress)
+def whole(im,progress,with_evidence=False):
+    row=vision(im,partial=True,raw_region=True)
+    result=merge([row],progress)
+    if with_evidence:return (*result,[display_evidence(row)])
+    return result
 
 if __name__=='__main__':
     import sys
