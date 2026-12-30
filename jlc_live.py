@@ -1,5 +1,6 @@
 """Live 嘉立创EDA library lookup through the installed desktop client."""
 import json, subprocess
+import time
 
 def _run(*args):
     p = subprocess.run(["lceda-pro", *args], capture_output=True, text=True,
@@ -18,7 +19,15 @@ def search(query, limit=8):
             "manufacturerId:x.manufacturerId,footprintName:x.footprintName,symbolName:x.symbolName,"
             "otherProperty:x.otherProperty}));")
     try:
-        return _run("invoke", "--session", session, "--code", code)["value"]
+        last = None
+        for _ in range(8):
+            try:
+                return _run("invoke", "--session", session, "--code", code)["value"]
+            except RuntimeError as exc:
+                last = exc
+                if "DOCUMENT_NOT_READY" not in str(exc): raise
+                time.sleep(1)
+        raise last
     finally:
         try: _run("session", "close", "--session", session)
         except Exception: pass
