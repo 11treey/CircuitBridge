@@ -114,7 +114,7 @@ for(const [ref,item] of entries){
  pins[ref]={};
  plan[ref].pinPositions=pins[ref];
  for(const p of pp){
-  let n=item.nets[entry?Object.keys(entry.pins).indexOf(String(p.pinNumber)):Number(p.pinNumber)-1];
+  let n=item.nets[entry?entry.order.indexOf(String(p.pinNumber)):Number(p.pinNumber)-1];
   if(!n)throw Error(ref);
   pins[ref][p.pinNumber]=[p.x,p.y];
   if(!routes.length){

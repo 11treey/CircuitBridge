@@ -1,4 +1,5 @@
 from matcher import catalog
+from replacement import definition
 from PIL import Image,ImageDraw
 import numpy as np
 from pathlib import Path
@@ -64,11 +65,13 @@ def verify(parts,result):
     comps=json.loads(result[2])['components']
     actual={c['props']['Designator']:{p['number']:p['net'] for p in c['pinInfoMap'].values()} for c in comps.values()}
     if isinstance(parts,dict):
-        expected={ref:dict(zip(catalog[item['device']]['pins'],item['nets'])) if item.get('device') in catalog else {str(i):n for i,n in enumerate(item['nets'],1)} for ref,item in parts.items()}
+        expected={ref:dict(zip(definition(item)['pins'],item['nets'])) if definition(item) else {str(i):n for i,n in enumerate(item['nets'],1)} for ref,item in parts.items()}
         if actual!=expected or len(comps)!=len(parts): raise ValueError((expected,actual))
         for c in comps.values():
             props=c['props']
             ref=props['Designator']
+            if parts[ref].get('library') and props.get('Supplier Part')!=parts[ref]['device']:
+                raise ValueError('替换料号回读不符 '+ref)
             val=parts[ref].get('value')
             if val and props.get('Manufacturer Part' if ref.startswith('U') else 'Value')!=val:
                 raise ValueError('value mismatch '+ref)
@@ -97,7 +100,12 @@ def verify_layout(parts,plan,positions):
         occupied[ref]=(l,b,r,t)
 
 def build(parts):
-    lib={o['device']:catalog[o['device']] for o in parts.values() if o.get('device') in catalog} if isinstance(parts,dict) else {}
+    lib={}
+    if isinstance(parts,dict):
+        for o in parts.values():
+            entry=definition(o)
+            if entry:
+                lib[o['device']]=dict(entry,order=list(entry['pins']))
     name='CB_'+uuid.uuid4().hex[:8]
     s=open_session()
     try:

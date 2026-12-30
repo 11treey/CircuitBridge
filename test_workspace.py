@@ -44,6 +44,39 @@ class Workspace(unittest.TestCase):
         self.assertEqual(len(nets),6)
         self.assertTrue(any('R1.1' in n and 'C1.2' in n for n in nets))
 
+    def test_replace_isolated(self):
+        from regions import display_evidence
+        from replacement import make_entry
+        s=self.ui
+        src=dict(device='Regulator',center=[100,100],rotation=0,
+                 pin_names={'1':'GND'},nets={'1':'GND','2':'VOUT','3':'VIN','4':'VOUT'})
+        s.parts={}
+        s.evidence=[display_evidence({'parts':{'U7':src}},s.parts)]
+        s.refresh('U7')
+        code,entry=make_entry(dict(id='C987654321',name='Regulator',pkg='SOT',
+             pins=[['4','out'],['3','in'],['1','GND/ADJ'],['2','out']]))
+        s.review_candidate(code,entry)
+        w=next(c for c in s.r.winfo_children() if isinstance(c,tk.Toplevel))
+        next(c for c in w.winfo_children() if isinstance(c,tk.Button) and '应用' in c['text']).invoke()
+        self.assertEqual(s.parts['U7']['nets'],['GND','VOUT','VIN','VOUT'])
+        self.assertEqual(s.color('U7'),GOLD)
+        with TemporaryDirectory() as folder:
+            f=str(Path(folder)/'review.json')
+            with patch('studio.filedialog.asksaveasfilename',return_value=f):s.save()
+            s.parts={}
+            with patch('studio.filedialog.askopenfilename',return_value=f):s.restore()
+            self.assertEqual(s.parts['U7']['library'],entry)
+
+    def test_missing_and_letter_pins(self):
+        from replacement import make_entry,update_part
+        code,entry=make_entry(dict(id='C987654322',name='Header',pkg='SMT',
+            pins=[['B2','TX'],['A1','RX']]))
+        src={'center':[40,50]}
+        with self.assertRaises(ValueError):
+            update_part({},'J2',src,code,entry,{'A1':'DATA'})
+        result=update_part({},'J2',src,code,entry,{'B2':'OUT','A1':'IN'})
+        self.assertEqual(result['J2']['nets'],['IN','OUT'])
+
     def test_module_filter(self):
         s = self.ui
         s.boxes=[(0,0,500,600),(500,0,900,600)]

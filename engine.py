@@ -10,6 +10,11 @@ def validate(parts):
             entry=catalog[name]
             prefix,count=entry['kind'],len(entry['pins'])
             if prefix=='SW':prefix='(?:SW|BOOT|RST)'
+        elif isinstance(name,str) and re.fullmatch('C[0-9]+',name) and o.get('library'):
+            entry=o['library']
+            if not entry.get('name') or not entry.get('package') or not isinstance(entry.get('pins'),dict) or not entry['pins']:
+                raise ValueError('缺少器件定义 '+ref)
+            prefix,count='[A-Za-z]+',len(entry['pins'])
         elif name not in devices:raise ValueError('未匹配器件 '+str(name))
         else:prefix,count=devices[name]
         if not re.fullmatch(prefix+r'[0-9]+',ref):raise ValueError('检查位号 '+ref)

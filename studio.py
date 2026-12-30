@@ -39,6 +39,7 @@ from collections import defaultdict
 from tkinter.scrolledtext import ScrolledText
 from tkinter import simpledialog
 from jlc_live import _run,search
+from replacement import candidate,definition,old_mapping,update_part
 
 INK='#142b42'
 MUTED='#597186'
@@ -64,7 +65,7 @@ def button(parent,text,cmd,bg=WHITE,fg=INK):
 
 
 def module_name(items):
-    names=' '.join(catalog.get(x['device'],{}).get('name',x['device']) for x in items.values()).upper()
+    names=' '.join(definition(x).get('name',x['device']) for x in items.values()).upper()
     nets={n for x in items.values() for n in x['nets']}
     for needle,title in [('ESP32','ESP32 主控'),('TYPE-C','Type-C 接口'),('AMS1117','稳压电源'),
                          ('TF-','TF 卡'),('CH340','串口通信'),('GT-TC','复位与下载')]:
@@ -78,7 +79,7 @@ def inspect_nets(parts):
     validate(parts)
     endpoints=defaultdict(list)
     for ref,o in parts.items():
-        pins=catalog.get(o['device'],{}).get('pins') or range(1,len(o['nets'])+1)
+        pins=definition(o).get('pins') or range(1,len(o['nets'])+1)
         for pin,net in zip(pins,o['nets']):
             endpoints[net].append(f'{ref}.{pin}')
     return [f'{n}    '+('未连接占位' if n.startswith('NC_') else '单端，请核对' if len(v)==1 else f'{len(v)} 端')
@@ -361,7 +362,7 @@ class Studio:
         self.hint.configure(text='输入型号或料号查询')
         if ref in self.parts:
             obj=self.parts[ref]
-            code=obj['device'];entry=catalog.get(code,{})
+            code=obj['device'];entry=definition(obj)
             self.info.config(text=f"位号    {ref}    ·    {len(obj['nets'])} 脚\n型号    {entry.get('name',code)}\n封装    {entry.get('package','待核对')}")
             pose=self.marks.get(ref,{}).get('alignment')
             if pose:
@@ -370,7 +371,8 @@ class Studio:
             self.query.insert(0,code)
             self.edit.insert('end',json.dumps(obj,indent=2,ensure_ascii=False))
         else:
-            self.info.config(text=f'{ref}  ·  未匹配，暂不生成' if ref else '请选择器件或开始识别')
+            self.info.config(text=f'{ref}  ·  未匹配，查询后可逐脚替换' if ref else '请选择器件或开始识别')
+            if ref:self.query.insert(0,self.marks[ref].get('pending',{}).get('device',''))
             if ref:self.edit.insert('end','\n'.join(s for s in self.issues if ref in s) or '无有效引脚数据，请复核原图。')
             self.edit.config(state='disabled')
         self.edit.edit_reset()
@@ -486,23 +488,66 @@ class Studio:
     def replace(self):
         if self.busy:return
         i=self.options.current()
-        if i<0 or self.ref not in self.parts:
-            self.status.set('请选择已有引脚数据的器件和官方候选。');return
-        row=self.candidates[i];code=row.get('supplierId')
-        entry=catalog.get(code)
-        if not entry or entry['package']!=row.get('footprintName') or entry['name']!=row.get('name'):
-            self.status.set('该型号或封装尚无本地引脚定义，不能自动替换。');return
+        if i<0 or self.ref not in self.points:
+            self.status.set('请先选中器件并查询官方候选。');return
+        row=self.candidates[i]
         if not self.commit_edit():return
-        obj=self.parts[self.ref].copy()
-        old=catalog.get(obj['device'])
-        if not old or old['kind']!=entry['kind'] or list(old['pins'].items())!=list(entry['pins'].items()):
-            self.status.set('引脚定义不兼容，请人工核对。');return
-        if not messagebox.askyesno('替换器件',f"{self.ref}  {obj['device']} → {code}  {entry['name']}\n将保留现有网络，请确认参数与封装。"):return
-        obj['device']=code
-        obj.pop('value',None)
-        if entry['value']:obj['value']=entry['value']
-        self.edit.delete('1.0','end');self.edit.insert('end',json.dumps(obj,indent=2,ensure_ascii=False))
-        self.apply()
+        self.job(candidate,row)
+
+    def review_candidate(self,code,entry):
+        ref=self.ref
+        mark=self.marks.get(ref,{})
+        source=dict(self.parts.get(ref) or mark.get('pending') or {})
+        source['center']=self.points[ref]
+        old=old_mapping(source)
+        labels=source.get('pin_names') or definition(source).get('pins',{})
+        if not isinstance(labels,dict):labels={}
+        w=tk.Toplevel(self.r)
+        w.title('替换前核对物理引脚')
+        w.configure(bg=WHITE,padx=18,pady=14)
+        w.transient(self.r)
+        label(w,f"{ref}  →  {code}   {entry['name']}",12,TEAL,True).pack(anchor='w')
+        label(w,entry['package']).pack(anchor='w')
+        label(w,'按脚号预填，请逐脚确认。空白网络需手动填写。',10,GOLD).pack(anchor='w',pady=6)
+        extra=set(old)-set(entry['pins'])
+        if extra:label(w,'未映射的原引脚  '+', '.join(f'{k}={old[k]}' for k in sorted(extra)),color=RED,wraplength=550).pack(anchor='w')
+        frame=tk.Frame(w,bg=WHITE)
+        frame.pack(fill='both',expand=True)
+        canvas=tk.Canvas(frame,bg=WHITE,width=570,height=min(340,40*(len(entry['pins'])+1)),highlightthickness=0)
+        scroll=ttk.Scrollbar(frame,command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
+        grid=tk.Frame(canvas,bg=WHITE)
+        canvas.create_window(0,0,window=grid,anchor='nw')
+        grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
+        for j,name in enumerate(['脚号','原脚名','官方脚名','网络']):
+            label(grid,name,10,MUTED,True).grid(row=0,column=j,sticky='w',padx=7)
+        fields={}
+        for i,(k,name) in enumerate(entry['pins'].items(),1):
+            for j,text in enumerate([k,labels.get(k,'—'),name]):
+                label(grid,str(text),width=[7,13,15][j],wraplength=120).grid(row=i,column=j,sticky='w',padx=7)
+            box=ttk.Entry(grid,width=20)
+            box.grid(row=i,column=3,pady=4,padx=7)
+            box.insert(0,old.get(k) or '')
+            fields[k]=box
+        def accept():
+            try:
+                data=update_part(self.parts,ref,source,code,entry,{k:b.get() for k,b in fields.items()})
+            except (ValueError,KeyError,TypeError) as exc:
+                messagebox.showerror('请核对引脚',str(exc),parent=w);return
+            routed=any('wires' in o for o in self.parts.values())
+            if routed and not messagebox.askyesno('原图走线','替换会将全图走线改为网络短线，继续吗？',parent=w):return
+            if routed:self.confirmed.clear()
+            self.parts=data
+            self.confirmed.discard(ref)
+            mark.pop('alignment',None);mark.pop('pending',None)
+            self.issues.insert(0,f'{ref} 已人工替换为 {code}，原识别记录仅供参考，请核对脚序与封装')
+            w.destroy()
+            self.refresh(ref)
+            self.status.set(f'{ref} 已替换为 {code}，请检查后点击「确认器件」。')
+        button(w,'已核对引脚，应用替换',accept,TEAL,WHITE).pack(side='right',pady=8)
+        button(w,'取消',w.destroy).pack(side='right')
+        w.grab_set()
 
     def report(self,title,lines):
         w=tk.Toplevel(self.r);w.title(title)
@@ -555,7 +600,7 @@ class Studio:
     def job(self,fn,*args):
         self.busy=True
         self.edit.config(state='disabled')
-        self.progress={build:'正在生成并回读工程…',search:'正在查询官方器件库…'}.get(fn,'正在分析图片…')
+        self.progress={build:'正在生成并回读工程…',search:'正在查询官方器件库…',candidate:'正在读取候选的官方引脚…'}.get(fn,'正在分析图片…')
         self.set_progress(None)
         f=self.pool.submit(fn,*args)
         def poll():
@@ -574,6 +619,9 @@ class Studio:
             try:
                 result=f.result()
                 if fn==build:self.status.set('工程回读通过  '+str(result))
+                elif fn==candidate:
+                    self.status.set('请逐脚核对候选器件。')
+                    self.review_candidate(*result)
                 elif fn==search:
                     self.candidates=result
                     self.options['values']=[f"{x.get('supplierId') or '—'}  {x.get('name')}" for x in result]
